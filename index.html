@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memoria viva · Realidad aumentada</title>
+
+  <!-- MindAR para A-Frame y A-Frame -->
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
+
+  <style>
+    :root {
+      --ink: #18302d;
+      --muted: #63736e;
+      --paper: #f6f7f2;
+      --card: #fff;
+      --green: #176b5b;
+      --green-dark: #105447;
+      --line: #e1e8e2;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 8% 0%, #dcefe6 0, transparent 34rem),
+        var(--paper);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    .wrap { width: min(900px, calc(100% - 32px)); margin: auto; }
+
+    header { padding: 38px 0 20px; }
+    .eyebrow {
+      color: var(--green);
+      font-size: .78rem;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 5px 0; font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.05; }
+    header p:last-child { max-width: 640px; color: var(--muted); }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--card);
+      box-shadow: 0 16px 40px #18302d0d;
+    }
+    .card h2 { margin: 0 0 4px; font-size: 1.08rem; }
+    .hint { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+
+    input[type="file"] {
+      width: 100%;
+      padding: 12px;
+      border: 1px dashed #b9c9bf;
+      border-radius: 12px;
+      background: #fcfdfb;
+      font: inherit;
+    }
+
+    img.preview, video.preview {
+      display: block;
+      max-width: 100%;
+      max-height: 220px;
+      margin: 14px auto 0;
+      border-radius: 12px;
+      object-fit: contain;
+    }
+
+    audio { width: 100%; margin-top: 14px; }
+    .radio-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+    .radio-row label {
+      padding: 9px 14px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    button {
+      border: 0;
+      border-radius: 11px;
+      padding: 12px 17px;
+      color: white;
+      background: var(--green);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--green-dark); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button.secondary { color: var(--green-dark); background: #e5f1eb; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    #status { min-height: 1.5em; color: var(--muted); }
+
+    .note {
+      margin: 16px 0 36px;
+      padding: 14px 16px;
+      border-left: 3px solid var(--green);
+      border-radius: 8px;
+      color: var(--muted);
+      background: #edf4ef;
+      font-size: .9rem;
+    }
+
+    #arScene { display: none; }
+    #arScene.active { display: block; }
+
+    #playerPanel {
+      display: none;
+      position: fixed;
+      z-index: 50;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: #07110fee;
+    }
+    #playerPanel.open { display: flex; }
+    .playerCard {
+      width: min(900px, 100%);
+      padding: 16px;
+      border: 1px solid #ffffff30;
+      border-radius: 18px;
+      color: white;
+      background: #12201e;
+    }
+    .playerHeader { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .playerHeader h2 { margin: 0; font-size: 1rem; }
+    #mainVideo { display: none; width: 100%; max-height: 76vh; margin-top: 14px; background: black; }
+    #mainAudio { display: none; margin-top: 18px; }
+    #playButton { display: none; margin-top: 14px; }
+
+    @media (max-width: 680px) {
+      .grid { grid-template-columns: 1fr; }
+      header { padding-top: 26px; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="wrap">
+    <header>
+      <div class="eyebrow">Una imagen. Un recuerdo.</div>
+      <h1>Memoria viva</h1>
+      <p>Sube una imagen para usarla como marcador y enlázala a un video o audio.</p>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. Imagen marcador</h2>
+        <p class="hint">Sube la misma imagen que se imprimirá. Al aceptar, se preparará para el reconocimiento.</p>
+        <input id="imageFile" type="file" accept="image/*">
+        <img class="preview" id="imagePreview" alt="Vista previa del marcador" hidden>
+      </section>
+
+      <section class="card">
+        <h2>2. Contenido enlazado</h2>
+        <p class="hint">Elige un solo tipo de contenido y carga su archivo.</p>
+        <div class="radio-row">
+          <label><input type="radio" name="mediaType" value="video" checked> Video</label>
+          <label><input type="radio" name="mediaType" value="audio"> Audio</label>
+        </div>
+        <input id="mediaFile" type="file" accept="video/*">
+        <video class="preview" id="videoPreview" controls playsinline hidden></video>
+        <audio id="audioPreview" controls hidden></audio>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top:16px">
+      <h2>3. Confirma e inicia</h2>
+      <p class="hint">Al detectar el papel, el medio se reproducirá y seguirá aunque la cámara deje de verlo.</p>
+      <div class="actions">
+        <button id="acceptButton" disabled>Aceptar y preparar imagen</button>
+        <button id="startButton" class="secondary" disabled>Iniciar cámara</button>
+      </div>
+      <p id="status" role="status">Carga la imagen y el archivo de audio o video.</p>
+    </section>
+
+    <p class="note">
+      Para probarlo, abre esta página desde HTTPS o desde localhost. Para compartir la experiencia,
+      publica la página y sus medios, y coloca junto al papel un QR que abra el enlace.
+      La cámara normal no inicia MindAR por sí sola: primero hay que abrir la página y permitir la cámara.
+    </p>
+  </main>
+
+  <section id="playerPanel" aria-live="polite">
+    <div class="playerCard">
+      <div class="playerHeader">
+        <h2 id="playerTitle">Contenido detectado</h2>
+        <button id="closeButton" class="secondary" type="button">Cerrar</button>
+      </div>
+      <video id="mainVideo" controls playsinline></video>
+      <audio id="mainAudio" controls></audio>
+      <button id="playButton" type="button">Reproducir</button>
+    </div>
+  </section>
+
+  <!-- MindAR recibe aquí el objetivo que se genera al pulsar Aceptar. -->
+  <a-scene id="arScene"
+    mindar-image="imageTargetSrc: ; autoStart: false; uiLoading: no; uiScanning: yes; uiError: no"
+    color-space="sRGB"
+    renderer="colorManagement: true"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+    embedded>
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+    <a-entity id="imageTarget" mindar-image-target="targetIndex: 0"></a-entity>
+  </a-scene>
+
+  <script>
+    const imageFile = document.querySelector("#imageFile");
+    const mediaFile = document.querySelector("#mediaFile");
+    const imagePreview = document.querySelector("#imagePreview");
+    const videoPreview = document.querySelector("#videoPreview");
+    const audioPreview = document.querySelector("#audioPreview");
+    const acceptButton = document.querySelector("#acceptButton");
+    const startButton = document.querySelector("#startButton");
+    const statusText = document.querySelector("#status");
+    const scene = document.querySelector("#arScene");
+    const target = document.querySelector("#imageTarget");
+    const panel = document.querySelector("#playerPanel");
+    const mainVideo = document.querySelector("#mainVideo");
+    const mainAudio = document.querySelector("#mainAudio");
+    const playButton = document.querySelector("#playButton");
+
+    let imageUrl = "";
+    let mediaUrl = "";
+    let mindUrl = "";
+    let ready = false;
+    let started = false;
+
+    const type = () =>
+      document.querySelector('input[name="mediaType"]:checked').value;
+
+    function validate() {
+      acceptButton.disabled = !(imageFile.files[0] && mediaFile.files[0]);
+    }
+
+    document.querySelectorAll('input[name="mediaType"]').forEach(radio => {
+      radio.addEventListener("change", () => {
+        mediaFile.value = "";
+        videoPreview.hidden = true;
+        audioPreview.hidden = true;
+        videoPreview.pause();
+        audioPreview.pause();
+        ready = false;
+        startButton.disabled = true;
+        mediaFile.accept = type() === "video" ? "video/*" : "audio/*";
+        statusText.textContent = "Carga el archivo de audio o video.";
+        validate();
+      });
+    });
+
+    imageFile.addEventListener("change", () => {
+      ready = false;
+      startButton.disabled = true;
+      const file = imageFile.files[0];
+      if (!file) return;
+
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(file);
+      imagePreview.src = imageUrl;
+      imagePreview.hidden = false;
+      validate();
+    });
+
+    mediaFile.addEventListener("change", () => {
+      ready = false;
+      startButton.disabled = true;
+      const file = mediaFile.files[0];
+      if (!file) return;
+
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+      mediaUrl = URL.createObjectURL(file);
+
+      if (type() === "video") {
+        videoPreview.src = mediaUrl;
+        videoPreview.hidden = false;
+        audioPreview.hidden = true;
+      } else {
+        audioPreview.src = mediaUrl;
+        audioPreview.hidden = false;
+        videoPreview.hidden = true;
+      }
+      validate();
+    });
+
+    acceptButton.addEventListener("click", async () => {
+      const image = imageFile.files[0];
+      const media = mediaFile.files[0];
+      if (!image || !media) return;
+
+      acceptButton.disabled = true;
+      startButton.disabled = true;
+      ready = false;
+      statusText.textContent = "Cargando el compilador de MindAR…";
+
+      let temporaryImageUrl = "";
+
+      try {
+        const { Compiler } = await import(
+          "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image.prod.js"
+        );
+
+        temporaryImageUrl = URL.createObjectURL(image);
+        const bitmap = await createImageBitmap(image);
+
+        statusText.textContent = "Compilando la imagen: 0%";
+        const compiler = new Compiler();
+
+        await compiler.compileImageTargets([bitmap], progress => {
+          statusText.textContent =
+            `Compilando la imagen: ${Math.round(progress)}%`;
+        });
+
+        const buffer = await compiler.exportData();
+        const mindBlob = new Blob([buffer], { type: "application/octet-stream" });
+
+        if (mindUrl) URL.revokeObjectURL(mindUrl);
+        mindUrl = URL.createObjectURL(mindBlob);
+
+        scene.setAttribute("mindar-image", {
+          imageTargetSrc: mindUrl,
+          autoStart: false,
+          uiLoading: "no",
+          uiScanning: "yes",
+          uiError: "no"
+        });
+
+        if (type() === "video") {
+          mainVideo.src = mediaUrl;
+          mainVideo.style.display = "block";
+          mainAudio.style.display = "none";
+          document.querySelector("#playerTitle").textContent = "Video detectado";
+        } else {
+          mainAudio.src = mediaUrl;
+          mainAudio.style.display = "block";
+          mainVideo.style.display = "none";
+          document.querySelector("#playerTitle").textContent = "Audio detectado";
+        }
+
+        ready = true;
+        startButton.disabled = false;
+        statusText.textContent =
+          "Imagen preparada. Pulsa «Iniciar cámara» y permite el acceso.";
+      } catch (error) {
+        console.error(error);
+        statusText.textContent =
+          "No se pudo preparar la imagen. Prueba con una foto nítida, enfocada y con detalles visibles.";
+      } finally {
+        acceptButton.disabled = false;
+        if (temporaryImageUrl) URL.revokeObjectURL(temporaryImageUrl);
+      }
+    });
+
+    startButton.addEventListener("click", async () => {
+      if (!ready) return;
+      scene.classList.add("active");
+      statusText.textContent = "Solicitando permiso de cámara…";
+
+      try {
+        await scene.systems["mindar-image-system"].start();
+        started = true;
+        statusText.textContent = "Cámara activa. Apunta al papel impreso.";
+      } catch (error) {
+        console.error(error);
+        statusText.textContent =
+          "No se pudo abrir la cámara. Revisa los permisos y usa HTTPS o localhost.";
+      }
+    });
+
+    target.addEventListener("targetFound", async () => {
+      if (!started || !ready) return;
+
+      panel.classList.add("open");
+      statusText.textContent =
+        "Marcador detectado. El medio seguirá reproduciéndose aunque apartes la cámara.";
+
+      const player = type() === "video" ? mainVideo : mainAudio;
+
+      try {
+        await player.play();
+        playButton.style.display = "none";
+
+        // Puede ser bloqueado por las reglas del navegador.
+        if (type() === "video" && player.requestFullscreen) {
+          try { await player.requestFullscreen(); } catch (_) {}
+        }
+      } catch (_) {
+        playButton.style.display = "inline-block";
+        statusText.textContent =
+          "Marcador detectado. Pulsa Reproducir para comenzar.";
+      }
+    });
+
+    target.addEventListener("targetLost", () => {
+      // Intencionalmente NO pausamos el audio/video al perder el marcador.
+      statusText.textContent =
+        "Marcador fuera de cámara. El medio continúa reproduciéndose.";
+    });
+
+    playButton.addEventListener("click", async () => {
+      const player = type() === "video" ? mainVideo : mainAudio;
+      try {
+        await player.play();
+        playButton.style.display = "none";
+        if (type() === "video" && player.requestFullscreen) {
+          try { await player.requestFullscreen(); } catch (_) {}
+        }
+      } catch (error) {
+        statusText.textContent = "El navegador no pudo iniciar la reproducción.";
+      }
+    });
+
+    document.querySelector("#closeButton").addEventListener("click", () => {
+      // Cierra el panel, pero deja que el medio siga reproduciéndose.
+      panel.classList.remove("open");
+    });
+
+    mediaFile.accept = "video/*";
+  </script>
+</body>
+</html>
